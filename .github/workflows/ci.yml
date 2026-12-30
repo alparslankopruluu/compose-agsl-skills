@@ -1,0 +1,39 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  checker:
+    name: AGSL checker
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Run checker tests
+        run: python3 tests/test_agsl_check.py
+      - name: Check sample shaders match snippets
+        run: python3 tests/test_sample_shaders.py
+      - name: Lint bundled snippets
+        run: python3 skills/compose-agsl/scripts/agsl_check.py skills/compose-agsl/references/snippets
+
+  android:
+    name: Android build, unit tests, lint
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "21"
+      - uses: android-actions/setup-android@v4
+        with:
+          packages: platform-tools
+      - name: Install SDK packages
+        run: sdkmanager "platforms;android-37.1" "build-tools;37.0.0"
+      - name: Build, unit test, and lint
+        run: ./gradlew :sample:assembleDebug :sample:testDebugUnitTest :sample:lintDebug --stacktrace
