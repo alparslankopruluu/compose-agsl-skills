@@ -1,0 +1,17 @@
+// Linear gradient in canvas space.
+// Host uniforms:
+//   resolution  float2  drawing size in pixels
+//   startColor  half4   layout(color)
+//   endColor    half4   layout(color)
+// Compose: ShaderBrush. Fallback below API 33: Brush.linearGradient.
+
+uniform float2 resolution;
+layout(color) uniform half4 startColor;
+layout(color) uniform half4 endColor;
+
+half4 main(float2 fragCoord) {
+    float2 uv = fragCoord / max(resolution, float2(1.0));
+    float t = saturate(uv.x);
+    half4 color = mix(startColor, endColor, half(t));
+    return half4(color.rgb * color.a, color.a);
+}

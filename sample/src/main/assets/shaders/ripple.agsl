@@ -1,0 +1,29 @@
+// Touch ripple as a RenderEffect. Samples the composable layer and offsets UVs.
+// Host uniforms:
+//   content     shader  bound by RenderEffect.createRuntimeShaderEffect
+//   resolution  float2
+//   center      float2  ripple origin in pixels
+//   time        float   seconds since the tap
+//   amplitude   float   pixel displacement at the wave crest
+// Compose: graphicsLayer { renderEffect = ... }. Requires an opaque background.
+// Fallback below API 33: draw an expanding circle in drawWithContent.
+
+uniform shader content;
+uniform float2 resolution;
+uniform float2 center;
+uniform float time;
+uniform float amplitude;
+
+half4 main(float2 fragCoord) {
+    float2 delta = fragCoord - center;
+    float dist = length(delta);
+    float radius = time * 280.0;
+    float wave = sin((dist - radius) * 0.08) * exp(-abs(dist - radius) * 0.02);
+    float fade = saturate(1.0 - time / 1.2);
+    float2 offset = float2(0.0);
+    if (dist > 0.5) {
+        offset = (delta / dist) * wave * amplitude * fade;
+    }
+    float2 sampleAt = clamp(fragCoord + offset, float2(0.0), max(resolution - float2(1.0), float2(0.0)));
+    return content.eval(sampleAt);
+}
