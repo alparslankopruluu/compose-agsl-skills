@@ -1,0 +1,65 @@
+// Dissolve transition. Noise eats the layer from left to right behind a glowing edge.
+// Host uniforms:
+//   content     shader  bound by RenderEffect.createRuntimeShaderEffect
+//   resolution  float2  layer size in pixels
+//   progress    float   0 shows the layer untouched, 1 removes it
+//   edge        float   width of the glowing edge, 0.02 to 0.4
+//   distortion  float   pixel displacement along the edge
+//   glow        half4   layout(color)
+// Compose: put the next screen underneath and apply this to the outgoing layer.
+// Fallback below API 33: fade the outgoing layer with alpha.
+
+uniform shader content;
+uniform float2 resolution;
+uniform float progress;
+uniform float edge;
+uniform float distortion;
+layout(color) uniform half4 glow;
+
+float hash(float2 p) {
+    float3 p3 = fract(float3(p.xyx) * 0.1031);
+    p3 += dot(p3, p3.yzx + 33.33);
+    return fract((p3.x + p3.y) * p3.z);
+}
+
+float valueNoise(float2 p) {
+    float2 i = floor(p);
+    float2 f = fract(p);
+    float2 u = f * f * (3.0 - 2.0 * f);
+    float a = hash(i);
+    float b = hash(i + float2(1.0, 0.0));
+    float c = hash(i + float2(0.0, 1.0));
+    float d = hash(i + float2(1.0, 1.0));
+    return mix(mix(a, b, u.x), mix(c, d, u.x), u.y);
+}
+
+half4 main(float2 fragCoord) {
+    float2 uv = fragCoord / max(resolution, float2(1.0));
+    // Square noise cells: scale both axes by the height.
+    float2 cell = fragCoord / max(resolution.y, 1.0);
+    float grain = valueNoise(cell * 5.0) * 0.6
+        + valueNoise(cell * 13.0) * 0.28
+        + valueNoise(cell * 31.0) * 0.12;
+    float field = mix(grain, uv.x, 0.55);
+
+    float width = max(edge, 0.001);
+    float remaining = field - (progress * (1.0 + width) - width);
+    if (remaining <= 0.0) {
+        return half4(0.0);
+    }
+
+    // 1 where the layer is about to vanish, 0 once it is an edge width away.
+    float heat = 1.0 - smoothstep(0.0, width, remaining);
+    float2 push = float2(grain - 0.5, valueNoise(cell * 9.0 + 7.0) - 0.5) * 2.0;
+    float2 at = clamp(
+        fragCoord + push * heat * distortion,
+        float2(0.0),
+        max(resolution - float2(1.0), float2(0.0)));
+    half4 color = content.eval(at);
+
+    half burn = half(heat * heat) * glow.a;
+    color.rgb = mix(color.rgb, glow.rgb * color.a, burn);
+    color.rgb = min(color.rgb + glow.rgb * half(pow(heat, 6.0)) * color.a, half3(color.a));
+    half coverage = half(smoothstep(0.0, 0.012, remaining));
+    return color * coverage;
+}

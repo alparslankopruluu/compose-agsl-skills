@@ -16,6 +16,8 @@ jobs:
           python-version: "3.12"
       - name: Run checker tests
         run: python3 tests/test_agsl_check.py
+      - name: Run device runner tests
+        run: python3 tests/test_agsl_run.py
       - name: Check sample shaders match snippets
         run: python3 tests/test_sample_shaders.py
       - name: Lint bundled snippets

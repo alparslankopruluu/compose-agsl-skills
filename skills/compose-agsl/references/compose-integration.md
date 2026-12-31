@@ -65,10 +65,11 @@ python3 skills/compose-agsl/scripts/agsl_check.py effect.agsl --kotlin Host.kt
 
 - Cache the shader. Source compilation happens in the `RuntimeShader` constructor.
 - Prefer one full-screen pass over several overlapping shader layers.
-- Child `eval` calls are not free. A ripple that samples once per pixel is normal; a blur that samples dozens of times needs a budget.
+- Child `eval` calls are not free. A ripple that samples once per pixel is normal; `frosted_glass.agsl` samples 24 times inside its panel, so keep such panels small and do not stack them.
+- Read animated state inside `onDrawBehind` or `graphicsLayer { }`, for example through a `() -> Float` parameter. Capturing the value in the `drawWithCache` block rebuilds the cache, and recompiles the shader, every frame.
 - Animate with uniforms. Changing the shader string recompiles.
 - Mediump/`half` is enough for most UI color. Keep coordinates and large distances in `float` so hashes and lengths do not lose precision.
 
 ## Sample
 
-The `:sample` module in this repository shows the three snippets with API &lt; 33 fallbacks. It is a host example, not a published library.
+The `:sample` module in this repository shows every snippet with API &lt; 33 fallbacks, and drives their uniforms with live sliders. It is a host example, not a published library.

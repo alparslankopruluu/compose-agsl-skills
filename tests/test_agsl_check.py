@@ -171,17 +171,19 @@ class AgslCheckerTests(unittest.TestCase):
         self.assertEqual(result.returncode, 0, result.stdout)
         self.assertIn("color-uniform-layout", codes(result))
 
-    def test_half_main_returning_float4_is_an_error(self) -> None:
+    def test_half_main_returning_float4_is_a_warning(self) -> None:
         source = """
         half4 main(float2 fragCoord) {
             return float4(1.0, 0.0, 0.0, 1.0);
         }
         """
         result = run_checker("--json", source=source)
-        self.assertEqual(result.returncode, 1)
+        self.assertEqual(result.returncode, 0)
         self.assertIn("half-float", codes(result))
+        # RuntimeShader accepts the implicit conversion, so this must not fail the run.
+        self.assertEqual({item["severity"] for item in findings(result)}, {"warning"})
 
-    def test_assigning_float_to_half_without_cast_is_an_error(self) -> None:
+    def test_assigning_float_to_half_without_cast_is_a_warning(self) -> None:
         source = """
         half4 main(float2 fragCoord) {
             float t = 0.5;
@@ -190,8 +192,10 @@ class AgslCheckerTests(unittest.TestCase):
         }
         """
         result = run_checker("--json", source=source)
-        self.assertEqual(result.returncode, 1)
+        self.assertEqual(result.returncode, 0)
         self.assertIn("half-float", codes(result))
+        # RuntimeShader accepts the implicit conversion, so this must not fail the run.
+        self.assertEqual({item["severity"] for item in findings(result)}, {"warning"})
 
     def test_kotlin_setters_must_match_declared_uniforms(self) -> None:
         shader = """
@@ -226,6 +230,11 @@ class AgslCheckerTests(unittest.TestCase):
         self.assertEqual(result.returncode, 1)
         self.assertIn("glsl-void-main", result.stdout)
         self.assertIn("glsl-frag-color", result.stdout)
+
+    def test_three_component_main_is_an_error(self) -> None:
+        result = run_checker("--json", source="half3 main(float2 fragCoord) { return half3(1.0); }")
+        self.assertEqual(result.returncode, 1)
+        self.assertIn("missing-main", codes(result))
 
 
 if __name__ == "__main__":

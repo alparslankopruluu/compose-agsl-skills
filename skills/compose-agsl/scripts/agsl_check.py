@@ -28,7 +28,7 @@ UNIFORM_DECL = re.compile(
     r"(?:\s*\[[^\]]+\])?\s*;"
 )
 MAIN_DECL = re.compile(
-    r"\b(?P<ret>half4|float4|vec4|half3|float3|vec3)\s+main\s*\("
+    r"\b(?P<ret>half4|float4|vec4)\s+main\s*\("
 )
 LOCAL_DECL = re.compile(
     r"\b(?P<type>half(?:[234])?|float(?:[234])?|vec[234]|int(?:[234])?|"
@@ -340,16 +340,16 @@ def check_shader(path: Path, kotlin_source: str | None) -> list[Finding]:
             if ret in HALF_TYPES and ctor in {"float4", "vec4"}:
                 add(
                     match.start(),
-                    "error",
+                    "warning",
                     "half-float",
-                    f"main returns {ret}, so return half4(...) or cast the float4/vec4 value.",
+                    f"main returns {ret}, but this returns {ctor}. It compiles with an implicit conversion; make it explicit.",
                 )
             if ret in FLOAT_TYPES and ctor == "half4":
                 add(
                     match.start(),
-                    "error",
+                    "warning",
                     "half-float",
-                    f"main returns {ret}, so return float4/vec4(...) or cast the half4 value.",
+                    f"main returns {ret}, but this returns half4. It compiles with an implicit conversion; make it explicit.",
                 )
 
     for match in re.finditer(
@@ -360,11 +360,11 @@ def check_shader(path: Path, kotlin_source: str | None) -> list[Finding]:
         if src_type in FLOAT_TYPES:
             add(
                 match.start(),
-                "error",
+                "warning",
                 "half-float",
                 (
-                    f"Cannot assign {src_type} '{match.group('src')}' to "
-                    f"{match.group('dest_type')} '{match.group('dest')}' without an explicit cast."
+                    f"{src_type} '{match.group('src')}' is narrowed to {match.group('dest_type')} "
+                    f"'{match.group('dest')}' implicitly. Cast it if the precision loss is intended."
                 ),
             )
 

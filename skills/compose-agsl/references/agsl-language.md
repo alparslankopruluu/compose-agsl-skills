@@ -12,16 +12,18 @@ half4 main(float2 fragCoord) {
 }
 ```
 
+`main` must return `half4`, `float4`, or `vec4`. Three-component returns do not compile.
+
 `fragCoord` is in the local Canvas or RenderNode space, origin top-left. GLSL `gl_FragCoord` is usually bottom-left. To flip a port, pass `resolution` and use `resolution.y - fragCoord.y`, or set a local matrix on the shader.
 
 ## Types and precision
 
 - `float` / `float2` / `vec2` are highp.
 - `half` / `half4` are mediump. Prefer `half` for color.
-- Mix `half` and `float` only with an explicit constructor: `half(t)`, `float(h)`, `half4(color)`.
+- Prefer an explicit constructor when mixing `half` and `float`: `half(t)`, `float(h)`, `half4(color)`. The API 35 compiler also converts implicitly, including a `float4` returned from `half4 main`, so the checker reports this as a warning.
 - Integer literals convert to float in constructors. Do not assume every GLSL implicit conversion exists.
 
-The official docs allow `return half4(scaled, 0, 1);` when `scaled` is `float2`. Returning a `float4` from `half4 main` is a different case and should be treated as a mismatch.
+The official docs allow `return half4(scaled, 0, 1);` when `scaled` is `float2`.
 
 ## Uniforms
 

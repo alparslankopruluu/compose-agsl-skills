@@ -7,14 +7,14 @@ import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
@@ -25,6 +25,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Modifier
@@ -48,38 +49,63 @@ private val Ink = Color(0xFF0E141B)
 private val Panel = Color(0xFF18222C)
 private val Start = Color(0xFFF3A397)
 private val End = Color(0xFFF8EE94)
-private val Tint = Color(0xFF7FDBDA)
+internal val Tint = Color(0xFF7FDBDA)
+internal val Muted = Color(0xFFB7C3CE)
 
 @Composable
 fun SampleApp() {
     MaterialTheme(colorScheme = darkColorScheme(background = Ink, surface = Panel)) {
         val agsl = AgslSupport.isRuntimeShaderAvailable()
         Scaffold(containerColor = Ink) { padding ->
-            Column(
+            LazyColumn(
                 modifier = Modifier
                     .fillMaxSize()
-                    .padding(padding)
-                    .verticalScroll(rememberScrollState())
-                    .padding(20.dp),
+                    .padding(padding),
+                contentPadding = PaddingValues(20.dp),
                 verticalArrangement = Arrangement.spacedBy(20.dp),
             ) {
-                Text("Compose AGSL", style = MaterialTheme.typography.headlineMedium, color = Color.White)
-                Text(
-                    text = if (agsl) {
-                        "RuntimeShader is available on this device (API ${Build.VERSION.SDK_INT})."
-                    } else {
-                        "API ${Build.VERSION.SDK_INT} is below 33, so each card uses its Compose fallback."
-                    },
-                    color = Color(0xFFB7C3CE),
-                )
-                EffectCard(title = "Gradient", subtitle = "ShaderBrush · gradient.agsl") {
-                    GradientEffect(agslAvailable = agsl)
+                item {
+                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Text("Compose AGSL", style = MaterialTheme.typography.headlineMedium, color = Color.White)
+                        Text(
+                            text = if (agsl) {
+                                "RuntimeShader is available on this device (API ${Build.VERSION.SDK_INT})."
+                            } else {
+                                "API ${Build.VERSION.SDK_INT} is below 33, so each card uses its Compose fallback."
+                            },
+                            color = Muted,
+                        )
+                    }
                 }
-                EffectCard(title = "Noise", subtitle = "ShaderBrush · noise.agsl") {
-                    NoiseEffect(agslAvailable = agsl)
+                item {
+                    EffectCard(title = "Metaballs", subtitle = "ShaderBrush · metaballs.agsl · drag inside") {
+                        MetaballsEffect(agslAvailable = agsl)
+                    }
                 }
-                EffectCard(title = "Ripple", subtitle = "RenderEffect · ripple.agsl · tap the panel") {
-                    RippleEffect(agslAvailable = agsl)
+                item {
+                    EffectCard(title = "Frosted glass", subtitle = "RenderEffect · frosted_glass.agsl · drag the panel") {
+                        FrostedGlassEffect(agslAvailable = agsl)
+                    }
+                }
+                item {
+                    EffectCard(title = "Dissolve", subtitle = "RenderEffect · dissolve.agsl · tap to switch") {
+                        DissolveEffect(agslAvailable = agsl)
+                    }
+                }
+                item {
+                    EffectCard(title = "Ripple", subtitle = "RenderEffect · ripple.agsl · tap the panel") {
+                        RippleEffect(agslAvailable = agsl)
+                    }
+                }
+                item {
+                    EffectCard(title = "Noise", subtitle = "ShaderBrush · noise.agsl") {
+                        NoiseEffect(agslAvailable = agsl)
+                    }
+                }
+                item {
+                    EffectCard(title = "Gradient", subtitle = "ShaderBrush · gradient.agsl") {
+                        GradientEffect(agslAvailable = agsl)
+                    }
                 }
             }
         }
@@ -101,7 +127,7 @@ private fun EffectCard(
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         Text(title, style = MaterialTheme.typography.titleMedium, color = Color.White)
-        Text(subtitle, style = MaterialTheme.typography.bodySmall, color = Color(0xFFB7C3CE))
+        Text(subtitle, style = MaterialTheme.typography.bodySmall, color = Muted)
         content()
     }
 }
@@ -146,15 +172,7 @@ private fun Modifier.agslGradient(shaderSource: String): Modifier {
 private fun NoiseEffect(agslAvailable: Boolean) {
     val assets = LocalContext.current.assets
     val shaderSource = remember { ShaderAssets.read(assets, "noise.agsl") }
-    var timeSeconds by remember { mutableFloatStateOf(0f) }
-    LaunchedEffect(agslAvailable) {
-        if (!agslAvailable) return@LaunchedEffect
-        val start = withFrameNanos { it }
-        while (true) {
-            val now = withFrameNanos { it }
-            timeSeconds = (now - start) / 1_000_000_000f
-        }
-    }
+    val seconds = rememberFrameSeconds(running = agslAvailable)
     val fallback = Brush.verticalGradient(listOf(Tint.copy(alpha = 0.35f), Tint))
     Box(
         modifier = Modifier
@@ -163,7 +181,7 @@ private fun NoiseEffect(agslAvailable: Boolean) {
             .clip(RoundedCornerShape(16.dp))
             .then(
                 if (agslAvailable) {
-                    Modifier.agslNoise(shaderSource, timeSeconds)
+                    Modifier.agslNoise(shaderSource) { seconds.value }
                 } else {
                     Modifier.background(fallback)
                 },
@@ -171,7 +189,7 @@ private fun NoiseEffect(agslAvailable: Boolean) {
     )
 }
 
-private fun Modifier.agslNoise(shaderSource: String, timeSeconds: Float): Modifier {
+private fun Modifier.agslNoise(shaderSource: String, seconds: () -> Float): Modifier {
     if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) {
         return background(Brush.verticalGradient(listOf(Tint.copy(alpha = 0.35f), Tint)))
     }
@@ -181,7 +199,7 @@ private fun Modifier.agslNoise(shaderSource: String, timeSeconds: Float): Modifi
         shader.setFloatUniform("resolution", size.width, size.height)
         shader.setColorUniform("tint", Tint.toArgb())
         onDrawBehind {
-            shader.setFloatUniform("time", timeSeconds)
+            shader.setFloatUniform("time", seconds())
             drawRect(brush)
         }
     }
@@ -192,6 +210,7 @@ private fun RippleEffect(agslAvailable: Boolean) {
     val assets = LocalContext.current.assets
     val shaderSource = remember { ShaderAssets.read(assets, "ripple.agsl") }
     var tap by remember { mutableStateOf(Offset.Unspecified) }
+    var amplitude by rememberSaveable { mutableFloatStateOf(18f) }
     var timeSeconds by remember { mutableFloatStateOf(0f) }
     LaunchedEffect(tap) {
         if (tap == Offset.Unspecified) return@LaunchedEffect
@@ -229,7 +248,7 @@ private fun RippleEffect(agslAvailable: Boolean) {
                         shader.setFloatUniform("resolution", size.width, size.height)
                         shader.setFloatUniform("center", tap.x, tap.y)
                         shader.setFloatUniform("time", timeSeconds)
-                        shader.setFloatUniform("amplitude", 18f)
+                        shader.setFloatUniform("amplitude", amplitude)
                         renderEffect = android.graphics.RenderEffect
                             .createRuntimeShaderEffect(shader, "content")
                             .asComposeRenderEffect()
@@ -256,9 +275,10 @@ private fun RippleEffect(agslAvailable: Boolean) {
             Spacer(Modifier.height(8.dp))
             Text(
                 "The shader samples this panel. Below API 33 the fallback draws an expanding circle.",
-                color = Color(0xFFB7C3CE),
+                color = Muted,
                 style = MaterialTheme.typography.bodySmall,
             )
         }
     }
+    UniformSlider("amplitude", amplitude, 0f..60f) { amplitude = it }
 }

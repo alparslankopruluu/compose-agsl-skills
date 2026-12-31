@@ -1,0 +1,71 @@
+// Frosted glass panel. Blurs, bends, and tints the content behind a rounded rectangle.
+// Host uniforms:
+//   content       shader  bound by RenderEffect.createRuntimeShaderEffect
+//   resolution    float2  layer size in pixels
+//   center        float2  panel centre in pixels
+//   halfSize      float2  half the panel width and height in pixels
+//   cornerRadius  float   pixels
+//   blur          float   blur radius in pixels
+//   refraction    float   how far the rim bends the content, in pixels
+//   tint          half4   layout(color), alpha is the tint strength
+// Compose: graphicsLayer { renderEffect = ... }. Requires an opaque background.
+// Cost: 24 content samples per pixel inside the panel, 1 outside it.
+// Fallback below API 33: a translucent rounded rectangle.
+
+uniform shader content;
+uniform float2 resolution;
+uniform float2 center;
+uniform float2 halfSize;
+uniform float cornerRadius;
+uniform float blur;
+uniform float refraction;
+layout(color) uniform half4 tint;
+
+const float GOLDEN_ANGLE = 2.39996;
+
+float hash(float2 p) {
+    float3 p3 = fract(float3(p.xyx) * 0.1031);
+    p3 += dot(p3, p3.yzx + 33.33);
+    return fract((p3.x + p3.y) * p3.z);
+}
+
+float roundedBox(float2 p, float2 extent, float radius) {
+    float2 q = abs(p) - extent + radius;
+    return min(max(q.x, q.y), 0.0) + length(max(q, float2(0.0))) - radius;
+}
+
+half4 main(float2 fragCoord) {
+    float2 local = fragCoord - center;
+    float d = roundedBox(local, halfSize, cornerRadius);
+    half4 backdrop = content.eval(fragCoord);
+    float shadow = 0.35 * exp(-max(d, 0.0) / 28.0);
+    half4 outside = half4(backdrop.rgb * half(1.0 - shadow), backdrop.a);
+    if (d > 1.0) {
+        return outside;
+    }
+
+    // The rim acts as a lens: strongest at the edge, gone after 48 px.
+    float rim = smoothstep(-48.0, 0.0, d);
+    float2 direction = local / max(length(local), 1.0);
+    float2 origin = fragCoord - direction * rim * rim * refraction;
+
+    // A golden-angle disc. The per-pixel spin turns banding into frost grain.
+    float spin = hash(fragCoord) * 6.28318;
+    float2 limit = max(resolution - float2(1.0), float2(0.0));
+    half4 sum = half4(0.0);
+    for (int i = 0; i < 24; i++) {
+        float n = float(i);
+        float angle = n * GOLDEN_ANGLE + spin;
+        float reach = sqrt((n + 0.5) / 24.0) * blur;
+        float2 at = origin + float2(cos(angle), sin(angle)) * reach;
+        sum += content.eval(clamp(at, float2(0.0), limit));
+    }
+    half4 glass = sum / 24.0;
+    glass.rgb = mix(glass.rgb, tint.rgb * glass.a, tint.a);
+
+    // A thin light line, brighter along the top-left.
+    float line = smoothstep(-4.0, -1.0, d);
+    float facing = 0.35 + 0.65 * saturate(dot(direction, float2(-0.6, -0.8)));
+    glass.rgb = min(glass.rgb + half3(half(line * facing * 0.55)) * glass.a, half3(glass.a));
+    return mix(outside, glass, half(saturate(0.5 - d)));
+}
